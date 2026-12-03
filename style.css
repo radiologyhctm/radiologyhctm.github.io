@@ -51,6 +51,30 @@ header.top .wrap{display:flex;flex-direction:column;gap:10px}
   color:rgba(255,255,255,.92);white-space:nowrap;
 }
 .save::before{content:"";width:6px;height:6px;border-radius:50%;background:#4ade80;flex:none}
+.hd-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.authbar{display:inline-flex;align-items:center;gap:6px}
+.uinfo{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11.5px;font-weight:700;padding:3px 9px 3px 4px;border-radius:999px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16);
+  color:#fff;max-width:170px;
+}
+.uinfo img,.uinfo .uinit{
+  width:20px;height:20px;border-radius:50%;flex:none;object-fit:cover;
+  display:inline-grid;place-items:center;font-size:10.5px;font-weight:800;
+  background:rgba(255,255,255,.22);color:#fff;
+}
+.uinfo .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.authbtn{
+  border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.14);
+  color:#fff;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;
+  cursor:pointer;white-space:nowrap;min-height:26px;
+  transition:background .15s var(--ease),transform .1s var(--ease);
+}
+.authbtn:hover{background:rgba(255,255,255,.24)}
+.authbtn:active{transform:scale(.96)}
+.authbtn.pri{background:#fff;color:var(--navy);border-color:#fff}
+.authbtn.pri:hover{background:#eef4fa}
 
 .month{
   display:inline-flex;align-items:center;gap:4px;
@@ -533,6 +557,40 @@ details[open]>summary::after{transform:rotate(180deg)}
 .modal .acts{display:flex;gap:8px;justify-content:flex-end}
 .modal .acts .btn{min-height:38px;padding:8px 14px}
 
+.authmodal{background:rgba(15,23,42,.52);backdrop-filter:blur(5px);z-index:45}
+.authbox{max-width:400px;padding:0;overflow:hidden}
+.authbar-top{
+  height:4px;
+  background:linear-gradient(90deg,var(--kA) 0 20%,var(--kB) 20% 40%,var(--kC) 40% 60%,var(--kD) 60% 80%,var(--kE) 80%);
+}
+.auth-head{padding:20px 20px 14px;text-align:center}
+.auth-badge{
+  display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--navy);background:var(--navy-soft);
+  padding:3px 9px;border-radius:999px;margin-bottom:8px;
+}
+.auth-head h2{margin:0;font-size:20px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.auth-head p{margin:6px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.auth-acts{padding:0 20px 14px;display:flex;flex-direction:column;gap:8px}
+.gbtn{
+  background:#fff;color:var(--ink);border:1.5px solid var(--line2);
+  box-shadow:0 1px 2px rgba(15,23,42,.06);font-weight:700;
+}
+.gbtn:hover:not([disabled]){background:var(--bg);border-color:#94a3b8}
+.auth-sep{
+  display:flex;align-items:center;gap:10px;color:var(--muted);font-size:11.5px;font-weight:600;margin:2px 0;
+}
+.auth-sep::before,.auth-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.auth-note{
+  margin:0 20px 12px;padding:8px 10px;border-radius:var(--r-sm);
+  background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12px;line-height:1.45;
+}
+.auth-note.err{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+.auth-foot{
+  margin:0;padding:11px 20px 15px;border-top:1px solid var(--line);background:var(--bg);
+  font-size:11.5px;color:var(--muted);text-align:center;line-height:1.45;
+}
+
 footer{color:var(--muted);font-size:11.5px;text-align:center;padding:12px 8px 4px}
 footer .copy{margin-top:4px;font-weight:700;color:var(--navy);letter-spacing:.02em;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
 footer .ver{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--navy-soft);color:var(--navy);border:1px solid rgba(15,53,84,.14)}
@@ -548,7 +606,9 @@ footer .ver{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px
   .lb{gap:10px}
 
   header.top{padding:12px 12px 15px}
+  .brand{flex-direction:column;gap:8px}
   .brand h1{font-size:18px}
+  .hd-meta{width:100%;justify-content:space-between}
   .month{width:100%;justify-content:space-between}
   .month button{width:42px;height:42px}
   .month .lbl{min-width:0;flex:1;font-size:15px}

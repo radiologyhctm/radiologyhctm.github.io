@@ -69,21 +69,82 @@ function todayIso(){ return C.dateToIso(new Date()); }
 function ymOf(iso){ return iso.slice(0,7); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 
-/* ---------- persistence (localStorage) ---------- */
+/* ---------- persistence (Guest localStorage + Firebase Cloud Firestore) ---------- */
 function lsGet(k){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):null; }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
 function keyFor(name){ return name==='main' ? 'oncall:main' : 'oncall:'+name; }
 
+var AUTH = { mode: null, user: null, fbAuth: null, fbDb: null, configured: false };
+var saveTimers = {}, pendingDocs = {};
+
+function initFirebase(){
+  var cfg = window.FIREBASE_CONFIG;
+  if(!cfg || !cfg.apiKey || !cfg.projectId || typeof firebase === 'undefined') return;
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(cfg);
+    AUTH.fbAuth = firebase.auth();
+    AUTH.fbDb = firebase.firestore();
+    AUTH.configured = true;
+  }catch(e){
+    AUTH.configured = false;
+  }
+}
+
+function docRef(name){
+  return AUTH.fbDb.collection('users').doc(AUTH.user.uid).collection('docs').doc(name);
+}
+
 function setSave(t){ $('saveState').textContent=t; }
+
+function writeCloudDoc(name, obj){
+  if(AUTH.mode!=='user' || !AUTH.user || !AUTH.fbDb) return Promise.resolve();
+  var payload = JSON.parse(JSON.stringify(obj));
+  return docRef(name).set(payload).then(function(){
+    delete pendingDocs[name];
+    if(!Object.keys(pendingDocs).length) setSave('Disimpan di awan ✓');
+  }).catch(function(err){
+    setSave('Gagal simpan awan ⚠');
+    toast('Gagal simpan ke awan: '+(err&&err.message?err.message:'semak sambungan'));
+  });
+}
+
+function flushPendingSaves(){
+  var ps=[];
+  Object.keys(saveTimers).forEach(function(name){
+    clearTimeout(saveTimers[name]); delete saveTimers[name];
+    if(pendingDocs[name]) ps.push(writeCloudDoc(name, pendingDocs[name]));
+  });
+  return Promise.all(ps);
+}
+
 function schedule(name){
   var obj = name==='main' ? S.main : S.months[name.slice(2)];
+  if(!obj) return;
   obj.updatedAt = Date.now();
-  lsSet(keyFor(name), obj);
-  setSave('Disimpan dalam peranti ✓');
+  if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
+    pendingDocs[name] = obj;
+    setSave('Menyimpan ke awan…');
+    clearTimeout(saveTimers[name]);
+    saveTimers[name] = setTimeout(function(){
+      delete saveTimers[name];
+      writeCloudDoc(name, obj);
+    }, 450);
+  } else {
+    lsSet(keyFor(name), obj);
+    setSave(AUTH.mode==='guest' ? 'Mod Tetamu · Peranti ini ✓' : 'Disimpan dalam peranti ✓');
+  }
 }
+
 function loadDoc(name){
+  if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
+    return docRef(name).get().then(function(snap){
+      return snap.exists ? snap.data() : null;
+    }).catch(function(){ return null; });
+  }
   return Promise.resolve(lsGet(keyFor(name)));
 }
+
 function ensureMonth(ym){
   if(S.months[ym]) return Promise.resolve(S.months[ym]);
   return loadDoc('m-'+ym).then(function(d){
@@ -597,14 +658,31 @@ if($('bkFile')) $('bkFile').addEventListener('change',function(ev){
 
 /* ---------- wipe everything ---------- */
 $('wipeAll').onclick=function(){
-  confirmBox('Padam SEMUA data? Semua slot bagi semua bulan, maklumat pemohon, gaji pokok dan tetapan akan dipadam. Tindakan ini tidak boleh dibatalkan.','Ya, padam semua').then(function(ok){
+  var who = AUTH.mode==='user' ? 'akaun Google anda di awan' : 'peranti ini (Mod Tetamu)';
+  confirmBox('Padam SEMUA data dalam '+who+'? Semua slot bagi semua bulan, maklumat pemohon, gaji pokok dan tetapan akan dipadam. Tindakan ini tidak boleh dibatalkan.','Ya, padam semua').then(function(ok){
     if(!ok) return;
     var btn=$('wipeAll'); btn.disabled=true;
-    try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('oncall:')===0) ks.push(k); } ks.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
-    S.main=defaultMain(); S.months={}; S.months[S.ym]={entries:[],updatedAt:0}; S.editId=null;
-    $('gaji').value='';
-    refreshAfterLoad(); setSave('Disimpan dalam peranti ✓');
-    btn.disabled=false; toast('Semua data dipadam');
+    var done = function(){
+      S.main=defaultMain(); S.months={}; S.months[S.ym]={entries:[],updatedAt:0}; S.editId=null;
+      $('gaji').value='';
+      refreshAfterLoad();
+      setSave(AUTH.mode==='user' ? 'Disimpan di awan ✓' : 'Mod Tetamu · Peranti ini ✓');
+      btn.disabled=false; toast('Semua data dipadam');
+    };
+    if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
+      Object.keys(saveTimers).forEach(function(k){ clearTimeout(saveTimers[k]); delete saveTimers[k]; });
+      pendingDocs={};
+      AUTH.fbDb.collection('users').doc(AUTH.user.uid).collection('docs').get().then(function(snap){
+        var batch = AUTH.fbDb.batch();
+        snap.forEach(function(d){ batch.delete(d.ref); });
+        return batch.commit();
+      }).then(done).catch(function(){
+        btn.disabled=false; toast('Gagal memadam data di awan');
+      });
+    } else {
+      try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('oncall:')===0 && k!=='oncall:guestMode') ks.push(k); } ks.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
+      done();
+    }
   });
 };
 
@@ -709,8 +787,178 @@ function refreshAfterLoad(){
   $('ocDate').onchange(); renderMonth();
 }
 
-applyMain(lsGet('oncall:main'));
+/* ---------- auth UI & cloud sync ---------- */
+function setAuthNote(msg, isErr){
+  var el=$('authNote'); if(!el) return;
+  if(!msg){ el.hidden=true; el.textContent=''; el.className='auth-note'; return; }
+  el.hidden=false; el.textContent=msg; el.className='auth-note'+(isErr?' err':'');
+}
+function showAuthModal(msg, isErr){
+  setAuthNote(msg||'', isErr);
+  if($('authModal')) $('authModal').classList.add('on');
+}
+function hideAuthModal(){
+  if($('authModal')) $('authModal').classList.remove('on');
+  setAuthNote('');
+}
+function renderAuthBar(){
+  var bar=$('authBar'); if(!bar) return;
+  if(AUTH.mode==='user' && AUTH.user){
+    var nm = AUTH.user.displayName || AUTH.user.email || 'Pengguna';
+    var ini = nm.trim().charAt(0).toUpperCase() || 'U';
+    var av = AUTH.user.photoURL ? '<img src="'+esc(AUTH.user.photoURL)+'" alt="" referrerpolicy="no-referrer">' : '<span class="uinit">'+esc(ini)+'</span>';
+    bar.innerHTML = '<span class="uinfo" title="'+esc(AUTH.user.email||nm)+'">'+av+'<span class="uname">'+esc(nm)+'</span></span><button type="button" class="authbtn" id="btnLogout">Log keluar</button>';
+    $('btnLogout').onclick = signOutUser;
+  } else if(AUTH.mode==='guest'){
+    bar.innerHTML = '<span class="uinfo"><span class="uinit">T</span><span class="uname">Tetamu</span></span><button type="button" class="authbtn pri" id="btnOpenLogin">Log masuk</button>';
+    $('btnOpenLogin').onclick = function(){ showAuthModal(); };
+  } else {
+    bar.innerHTML = '';
+  }
+}
+
+function localGuestData(){
+  var res = { main: null, months: {} };
+  try{
+    for(var i=0;i<localStorage.length;i++){
+      var k=localStorage.key(i);
+      if(!k || k.indexOf('oncall:')!==0 || k==='oncall:guestMode') continue;
+      var v=lsGet(k); if(!v) continue;
+      if(k==='oncall:main') res.main = v;
+      else if(k.indexOf('oncall:m-')===0 && v.entries && v.entries.length) res.months[k.slice(7)] = v;
+    }
+  }catch(e){}
+  return res;
+}
+function hasGuestData(gd){
+  if(Object.keys(gd.months).length) return true;
+  if(gd.main && ((gd.main.profile && gd.main.profile.nama) || gd.main.gaji)) return true;
+  return false;
+}
+
+function enterGuestMode(){
+  AUTH.mode = 'guest'; AUTH.user = null;
+  lsSet('oncall:guestMode', 1);
+  hideAuthModal();
+  renderAuthBar();
+  S.main = defaultMain(); applyMain(lsGet('oncall:main'));
+  S.months = {};
+  var lm = lsGet('oncall:m-'+S.ym); S.months[S.ym] = lm && lm.entries ? lm : {entries:[],updatedAt:0};
+  S.editId = null;
+  refreshAfterLoad();
+  setSave('Mod Tetamu · Peranti ini ✓');
+}
+
+function enterUserMode(user){
+  AUTH.mode = 'user'; AUTH.user = user;
+  lsDel('oncall:guestMode');
+  hideAuthModal();
+  renderAuthBar();
+  setSave('Memuatkan data awan…');
+  S.main = defaultMain(); S.months = {}; S.editId = null;
+  Promise.all([loadDoc('main'), loadDoc('m-'+S.ym)]).then(function(res){
+    var cloudMain = res[0], cloudMonth = res[1];
+    var gd = localGuestData();
+    var maybeMigrate = (!cloudMain && !cloudMonth && hasGuestData(gd))
+      ? confirmBox('Data Mod Tetamu ditemui dalam peranti ini. Pindahkan data tersebut ke akaun Google ('+(user.email||'')+')?', 'Ya, pindahkan')
+      : Promise.resolve(false);
+    return maybeMigrate.then(function(doMig){
+      if(doMig){
+        var batch = AUTH.fbDb.batch();
+        if(gd.main){
+          applyMain(gd.main);
+          batch.set(docRef('main'), JSON.parse(JSON.stringify(S.main)));
+        }
+        Object.keys(gd.months).forEach(function(mkey){
+          batch.set(docRef(mkey), JSON.parse(JSON.stringify(gd.months[mkey])));
+          if(mkey === 'm-'+S.ym) S.months[S.ym] = gd.months[mkey];
+        });
+        if(!S.months[S.ym]) S.months[S.ym] = {entries:[],updatedAt:0};
+        return batch.commit().then(function(){ toast('Data Mod Tetamu berjaya dipindahkan ke awan'); });
+      } else {
+        if(cloudMain) applyMain(cloudMain);
+        S.months[S.ym] = cloudMonth && cloudMonth.entries ? cloudMonth : {entries:[],updatedAt:0};
+      }
+    });
+  }).then(function(){
+    refreshAfterLoad();
+    setSave('Disimpan di awan ✓');
+  }).catch(function(){
+    S.months[S.ym] = {entries:[],updatedAt:0};
+    refreshAfterLoad();
+    setSave('Gagal muat data awan ⚠');
+  });
+}
+
+function signInGoogle(){
+  if(!AUTH.configured || !AUTH.fbAuth){
+    setAuthNote('Konfigurasi Firebase belum dimasukkan dalam firebase-config.js. Anda boleh guna Mod Tetamu dahulu sementara menunggu tetapan Firebase selesai.');
+    return;
+  }
+  var btn=$('btnGoogle');
+  if(btn) btn.disabled=true;
+  setAuthNote('Membuka log masuk Google…');
+  var provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  AUTH.fbAuth.signInWithPopup(provider).then(function(){
+    if(btn) btn.disabled=false;
+    toast('Berjaya log masuk dengan Google');
+  }).catch(function(err){
+    if(btn) btn.disabled=false;
+    if(err && (err.code==='auth/popup-blocked' || err.code==='auth/operation-not-supported-in-this-environment')){
+      AUTH.fbAuth.signInWithRedirect(provider);
+      return;
+    }
+    if(err && err.code==='auth/popup-closed-by-user'){ setAuthNote(''); return; }
+    setAuthNote('Gagal log masuk Google: '+(err&&err.message?err.message:'cuba semula'), true);
+  });
+}
+
+function signOutUser(){
+  if(!AUTH.user) return;
+  confirmBox('Log keluar daripada akaun '+(AUTH.user.email||AUTH.user.displayName||'')+'? Data anda kekal selamat di awan.', 'Log keluar').then(function(ok){
+    if(!ok) return;
+    setSave('Menyimpan sebelum log keluar…');
+    flushPendingSaves().then(function(){
+      return AUTH.fbAuth ? AUTH.fbAuth.signOut() : Promise.resolve();
+    }).then(function(){
+      AUTH.mode = null; AUTH.user = null;
+      lsDel('oncall:guestMode');
+      S.main = defaultMain(); S.months = {}; S.months[S.ym] = {entries:[],updatedAt:0}; S.editId = null;
+      $('gaji').value = '';
+      refreshAfterLoad();
+      renderAuthBar();
+      setSave('Belum log masuk');
+      showAuthModal();
+      toast('Anda telah log keluar');
+    });
+  });
+}
+
+if($('btnGoogle')) $('btnGoogle').onclick = signInGoogle;
+if($('btnGuest')) $('btnGuest').onclick = function(){ enterGuestMode(); toast('Menggunakan Mod Tetamu (data disimpan dalam peranti)'); };
+
 S.ym = ymOf(todayIso());
-var lm = lsGet('oncall:m-'+S.ym); S.months[S.ym] = lm && lm.entries ? lm : {entries:[],updatedAt:0};
-bootUi(); renderMonth(); setSave('Disimpan dalam peranti ✓');
+S.months[S.ym] = {entries:[],updatedAt:0};
+bootUi();
+initFirebase();
+if(AUTH.configured && AUTH.fbAuth){
+  setSave('Menyemak sesi…');
+  AUTH.fbAuth.getRedirectResult().catch(function(err){
+    if(err && err.message) setAuthNote('Gagal log masuk Google: '+err.message, true);
+  });
+  AUTH.fbAuth.onAuthStateChanged(function(user){
+    if(user){ enterUserMode(user); }
+    else if(lsGet('oncall:guestMode')){ enterGuestMode(); }
+    else {
+      AUTH.mode = null; AUTH.user = null;
+      renderAuthBar(); renderMonth(); setSave('Belum log masuk'); showAuthModal();
+    }
+  });
+} else {
+  if(lsGet('oncall:guestMode')){ enterGuestMode(); }
+  else {
+    renderAuthBar(); renderMonth(); setSave('Belum log masuk'); showAuthModal();
+  }
+}
 })();

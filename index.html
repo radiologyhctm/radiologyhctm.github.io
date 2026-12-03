@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tuntutan Oncall V2.1 – Borang Kerja Lebih Masa</title>
+<title>Tuntutan Oncall V2.2 – Borang Kerja Lebih Masa</title>
 <meta name="theme-color" content="#0f3554">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=2.1">
+<link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body>
 <div class="logobar"><div class="wrap lb">
@@ -28,10 +28,13 @@
   <div class="wrap">
     <div class="brand">
       <div>
-        <h1>Tuntutan Oncall V2.1</h1>
+        <h1>Tuntutan Oncall V2.2</h1>
         <p>Borang Tuntutan Elaun Kerja Lebih Masa</p>
       </div>
-      <span class="save" id="saveState">Memuatkan…</span>
+      <div class="hd-meta">
+        <span class="save" id="saveState">Memuatkan…</span>
+        <div class="authbar" id="authBar"></div>
+      </div>
     </div>
     <div class="month">
       <button id="mPrev" aria-label="Bulan sebelum">‹</button>
@@ -196,13 +199,38 @@
       </div>
     </section>
   </div>
-  <footer>Data disimpan dalam peranti ini · borang dijana terus dari templat HCTM/JKIK/KEW/B05<div class="copy">© 2026 FH. Hak cipta terpelihara. <span class="ver" id="appVer">v2.1</span></div></footer>
+  <footer>Data disimpan dalam akaun Google atau peranti ini · borang dijana terus dari templat HCTM/JKIK/KEW/B05<div class="copy">© 2026 FH. Hak cipta terpelihara. <span class="ver" id="appVer">v2.2</span></div></footer>
 </main>
 
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="box"><p id="mText"></p><div class="acts"><button class="btn ghost" id="mNo">Batal</button><button class="btn pri" id="mYes">Ya</button></div></div></div>
 
-<script src="core.js?v=2.1"></script>
-<script src="app.js?v=2.1"></script>
+<div class="modal authmodal" id="authModal">
+  <div class="box authbox">
+    <div class="authbar-top"></div>
+    <div class="auth-head">
+      <div class="auth-badge">Jabatan Radiologi HCTM</div>
+      <h2>Tuntutan Oncall</h2>
+      <p>Log masuk dengan akaun Google untuk simpan &amp; <em>sync</em> rekod bulanan antara telefon dan komputer, atau teruskan sebagai tetamu.</p>
+    </div>
+    <div class="auth-acts">
+      <button type="button" class="btn gbtn w100" id="btnGoogle">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>Log masuk dengan Google</span>
+      </button>
+      <div class="auth-sep"><span>atau</span></div>
+      <button type="button" class="btn ghost w100" id="btnGuest">Teruskan sebagai Tetamu (Guest)</button>
+    </div>
+    <div id="authNote" class="auth-note" hidden></div>
+    <p class="auth-foot">Data setiap akaun diasingkan secara peribadi. Klik <b>Log keluar</b> selepas selesai jika guna komputer kongsi.</p>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js?v=2.2"></script>
+<script src="core.js?v=2.2"></script>
+<script src="app.js?v=2.2"></script>
 </body>
 </html>
