@@ -935,6 +935,9 @@ function signOutUser(){
   });
 }
 
+if($('authModal')) $('authModal').addEventListener('click',function(ev){
+  if(ev.target===$('authModal') && AUTH.mode==='guest') hideAuthModal();
+});
 if($('btnGoogle')) $('btnGoogle').onclick = signInGoogle;
 if($('btnGuest')) $('btnGuest').onclick = function(){ enterGuestMode(); toast('Menggunakan Mod Tetamu (data disimpan dalam peranti)'); };
 
