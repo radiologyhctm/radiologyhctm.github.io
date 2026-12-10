@@ -91,21 +91,29 @@ function initFirebase(){
   }
 }
 
-function docRef(name){
-  return AUTH.fbDb.collection('users').doc(AUTH.user.uid).collection('docs').doc(name);
+function docRef(name, uidOverride){
+  var u = uidOverride || (AUTH.user && AUTH.user.uid);
+  return AUTH.fbDb.collection('users').doc(u).collection('docs').doc(name);
 }
 
 function setSave(t){ $('saveState').textContent=t; }
 
-function writeCloudDoc(name, obj){
-  if(AUTH.mode!=='user' || !AUTH.user || !AUTH.fbDb) return Promise.resolve();
+function clearSaveTimers(){
+  Object.keys(saveTimers).forEach(function(k){ clearTimeout(saveTimers[k]); delete saveTimers[k]; });
+  pendingDocs = {};
+}
+
+function writeCloudDoc(targetUid, name, obj){
+  if(!targetUid || AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==targetUid || !AUTH.fbDb) return Promise.resolve();
   var payload = JSON.parse(JSON.stringify(obj));
-  return docRef(name).set(payload).then(function(){
-    delete pendingDocs[name];
-    if(!Object.keys(pendingDocs).length) setSave('Disimpan di awan ✓');
+  return docRef(name, targetUid).set(payload).then(function(){
+    if(pendingDocs[name] && pendingDocs[name].uid===targetUid) delete pendingDocs[name];
+    if(AUTH.mode==='user' && AUTH.user && AUTH.user.uid===targetUid && !Object.keys(pendingDocs).length) setSave('Disimpan di awan ✓');
   }).catch(function(err){
-    setSave('Gagal simpan awan ⚠');
-    toast('Gagal simpan ke awan: '+(err&&err.message?err.message:'semak sambungan'));
+    if(AUTH.mode==='user' && AUTH.user && AUTH.user.uid===targetUid){
+      setSave('Gagal simpan awan ⚠');
+      toast('Gagal simpan ke awan: '+(err&&err.message?err.message:'semak sambungan'));
+    }
   });
 }
 
@@ -113,42 +121,79 @@ function flushPendingSaves(){
   var ps=[];
   Object.keys(saveTimers).forEach(function(name){
     clearTimeout(saveTimers[name]); delete saveTimers[name];
-    if(pendingDocs[name]) ps.push(writeCloudDoc(name, pendingDocs[name]));
+    var p = pendingDocs[name];
+    if(p) ps.push(writeCloudDoc(p.uid, name, p.obj));
   });
   return Promise.all(ps);
 }
 
 function schedule(name){
   var obj = name==='main' ? S.main : S.months[name.slice(2)];
-  if(!obj) return;
+  if(!obj || !AUTH.mode) return;
   obj.updatedAt = Date.now();
   if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
-    pendingDocs[name] = obj;
+    var targetUid = AUTH.user.uid;
+    var snap = JSON.parse(JSON.stringify(obj));
+    pendingDocs[name] = { uid: targetUid, obj: snap };
     setSave('Menyimpan ke awan…');
     clearTimeout(saveTimers[name]);
     saveTimers[name] = setTimeout(function(){
       delete saveTimers[name];
-      writeCloudDoc(name, obj);
+      writeCloudDoc(targetUid, name, snap);
     }, 450);
-  } else {
+  } else if(AUTH.mode==='guest'){
     lsSet(keyFor(name), obj);
-    setSave(AUTH.mode==='guest' ? 'Mod Tetamu · Peranti ini ✓' : 'Disimpan dalam peranti ✓');
+    setSave('Mod Tetamu · Peranti ini ✓');
   }
 }
 
-function loadDoc(name){
-  if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
-    return docRef(name).get().then(function(snap){
+function loadDoc(name, uidOverride){
+  if(AUTH.mode==='user' && AUTH.fbDb){
+    var u = uidOverride || (AUTH.user && AUTH.user.uid);
+    if(!u) return Promise.resolve(null);
+    return docRef(name, u).get().then(function(snap){
       return snap.exists ? snap.data() : null;
     }).catch(function(){ return null; });
   }
-  return Promise.resolve(lsGet(keyFor(name)));
+  if(AUTH.mode==='guest') return Promise.resolve(lsGet(keyFor(name)));
+  return Promise.resolve(null);
+}
+
+function isIsoDate(s){ return typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+function clipStr(v, max){ return String(v==null?'':v).slice(0, max); }
+function sanitizeEntry(e){
+  if(!e || typeof e!=='object') return null;
+  if(!isIsoDate(e.date)) return null;
+  var sm=C.parseTime(e.start), em=C.parseTime(e.end);
+  if(sm==null || em==null || sm===em) return null;
+  var k = (typeof e.kadar==='string' && C.KADAR.indexOf(e.kadar)>=0) ? e.kadar : '';
+  var out = {
+    id: (typeof e.id==='string' && /^[a-z0-9_-]{3,40}$/i.test(e.id)) ? e.id : uid(),
+    date: e.date,
+    start: C.fmtTime(sm),
+    end: C.fmtTime(em),
+    hakiki: clipStr(e.hakiki, 30),
+    kadar: k
+  };
+  if(e.src==='oc' || e.src==='one') out.src = e.src;
+  if(e.jenis==='KARDIAK' || e.jenis==='ANGIO') out.jenis = e.jenis;
+  return out;
+}
+function sanitizeMonth(d){
+  if(!d || typeof d!=='object' || !Array.isArray(d.entries)) return {entries:[],updatedAt:0};
+  var list=[];
+  for(var i=0;i<d.entries.length && list.length<200;i++){
+    var se=sanitizeEntry(d.entries[i]); if(se) list.push(se);
+  }
+  return { entries: list, updatedAt: typeof d.updatedAt==='number' ? d.updatedAt : 0 };
 }
 
 function ensureMonth(ym){
   if(S.months[ym]) return Promise.resolve(S.months[ym]);
-  return loadDoc('m-'+ym).then(function(d){
-    if(!S.months[ym]) S.months[ym] = d && d.entries ? d : {entries:[],updatedAt:0};
+  var reqMode = AUTH.mode, reqUid = AUTH.user && AUTH.user.uid;
+  return loadDoc('m-'+ym, reqUid).then(function(d){
+    if(AUTH.mode!==reqMode || (reqMode==='user' && (!AUTH.user || AUTH.user.uid!==reqUid))) return {entries:[],updatedAt:0};
+    if(!S.months[ym]) S.months[ym] = sanitizeMonth(d);
     return S.months[ym];
   });
 }
@@ -181,9 +226,9 @@ function dayTag(iso){
   return '';
 }
 function autoHk(iso, fallback){ return hol()[iso] ? 'PH' : (C.isWeekend(iso) ? 'OFF DAY' : fallback); }
-function kBadge(k){ return '<span class="kb k'+k+'">'+k+'</span>'; }
+function kBadge(k){ var ck=(C.KADAR.indexOf(k)>=0)?k:'A'; return '<span class="kb k'+ck+'">'+ck+'</span>'; }
 function hm(min){ var h=Math.floor(min/60), m=min%60; return h+'j'+(m?(' '+m+'m'):''); }
-function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 var toastT; function toast(t){ var el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(function(){el.classList.remove('on');},2600); }
 function confirmBox(text,yes){ return new Promise(function(res){ $('mText').textContent=text; $('mYes').textContent=yes||'Ya'; $('modal').classList.add('on');
   $('mYes').onclick=function(){ $('modal').classList.remove('on'); res(true); };
@@ -285,7 +330,7 @@ function renderPieces(el, res, msgEl){
   var all=allLoadedEntries();
   el.innerHTML=res.list.map(function(p){
     var k=C.classify(p.date,C.parseTime(p.start),hol()); var dup=overlaps(p,all);
-    return '<div class="pvi">'+kBadge(k)+'<span class="d">'+C.fmtDate(p.date).slice(0,5)+' '+C.dayName(p.date)+'</span><span class="tm mono">'+p.start+'–'+p.end+' <span class="hint">· '+hm(C.durationMin(p.start,p.end))+'</span></span>'+(dup?'<span class="tag" style="background:#fff1f1;color:#9b1c1c">bertindih</span>':'')+'</div>';
+    return '<div class="pvi">'+kBadge(k)+'<span class="d">'+esc(C.fmtDate(p.date).slice(0,5)+' '+C.dayName(p.date))+'</span><span class="tm mono">'+esc(p.start)+'–'+esc(p.end)+' <span class="hint">· '+esc(hm(C.durationMin(p.start,p.end)))+'</span></span>'+(dup?'<span class="tag" style="background:#fff1f1;color:#9b1c1c">bertindih</span>':'')+'</div>';
   }).join('');
   if(res.err) msgEl.innerHTML='<div class="warn">'+esc(res.err)+'</div>';
   else if(res.note) msgEl.innerHTML='<div class="hint" style="margin-top:6px">'+esc(res.note)+'</div>';
@@ -460,19 +505,19 @@ function renderList(){
   order.forEach(function(d){
     h+='<div class="day"><div class="dayh"><b>'+C.fmtDate(d)+'</b><span>'+C.dayName(d)+'</span>'+dayTag(d)+(hol()[d]?'<span class="hint">'+esc(hol()[d])+'</span>':(rawHol()[d]?'<span class="hint">'+esc(rawHol()[d])+' – PH dianjak ke '+C.fmtDate(computeHol().moved[d]).slice(0,5)+'</span>':''))+'</div>';
     byDay[d].forEach(function(e){
-      var auto=C.classify(e.date,C.parseTime(e.start),hol()), k=e.kadar||auto;
+      var auto=C.classify(e.date,C.parseTime(e.start),hol()), k=(C.KADAR.indexOf(e.kadar)>=0)?e.kadar:auto;
       if(S.editId===e.id){
-        h+='<div class="edit" data-id="'+e.id+'"><div class="grid g3"><label class="f">Tarikh<input type="date" data-f="date" value="'+e.date+'"></label>'+
-          '<label class="f">Mula<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="start" value="'+e.start+'"></label>'+
-          '<label class="f">Tamat<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="end" value="'+e.end+'"></label></div>'+
+        h+='<div class="edit" data-id="'+esc(e.id)+'"><div class="grid g3"><label class="f">Tarikh<input type="date" data-f="date" value="'+esc(e.date)+'"></label>'+
+          '<label class="f">Mula<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="start" value="'+esc(e.start)+'"></label>'+
+          '<label class="f">Tamat<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="end" value="'+esc(e.end)+'"></label></div>'+
           '<label class="f" style="margin-top:8px">Waktu hakiki<div class="hk" data-hk="1"></div></label>'+
           '<div style="display:flex;gap:8px;margin-top:10px;justify-content:space-between"><button class="btn ghost" data-act="del">Padam</button><span style="display:flex;gap:8px"><button class="btn ghost" data-act="cancel">Batal</button><button class="btn pri" data-act="save">Simpan</button></span></div></div>';
       } else {
-        var opts='<option value="">'+auto+' (auto)</option>'+C.KADAR.map(function(x){ return '<option value="'+x+'"'+(e.kadar===x?' selected':'')+'>'+x+' · '+C.KADAR_INFO[x].r+'</option>'; }).join('');
-        h+='<div class="ent" data-id="'+e.id+'"><div><span class="tm">'+e.start+'–'+e.end+'</span><span class="du">'+hm(C.durationMin(e.start,e.end))+'</span>'+
+        var opts='<option value="">'+esc(auto)+' (auto)</option>'+C.KADAR.map(function(x){ return '<option value="'+x+'"'+(e.kadar===x?' selected':'')+'>'+x+' · '+C.KADAR_INFO[x].r+'</option>'; }).join('');
+        h+='<div class="ent" data-id="'+esc(e.id)+'"><div><span class="tm">'+esc(e.start)+'–'+esc(e.end)+'</span><span class="du">'+esc(hm(C.durationMin(e.start,e.end)))+'</span>'+
           '<span class="hkl">Hakiki: '+(esc((hol()[e.date]&&/^OFF( DAY)?$/i.test(e.hakiki||''))?'PH':e.hakiki)||'—')+(e.jenis?'<span class="jn">'+esc(e.jenis)+'</span>':'')+'</span></div>'+
-          '<div class="kc"><select class="ksel k'+k+' '+(e.kadar?'man':'auto')+'" data-kadar="1" title="'+esc(C.KADAR_INFO[k].t)+'">'+opts+'</select>'+
-          (hrRate?'<span class="amt">'+rm(Math.round(hrRate*parseFloat(C.KADAR_INFO[k].r)*C.durationMin(e.start,e.end)/60*100)/100)+'</span>':'')+'</div>'+
+          '<div class="kc"><select class="ksel k'+esc(k)+' '+(e.kadar?'man':'auto')+'" data-kadar="1" title="'+esc(C.KADAR_INFO[k].t)+'">'+opts+'</select>'+
+          (hrRate?'<span class="amt">'+esc(rm(Math.round(hrRate*parseFloat(C.KADAR_INFO[k].r)*C.durationMin(e.start,e.end)/60*100)/100))+'</span>':'')+'</div>'+
           '<button class="iconbtn" data-act="edit" aria-label="Ubah">✎</button><button class="iconbtn" data-act="del" aria-label="Padam">🗑</button></div>';
       }
     });
@@ -519,7 +564,7 @@ function renderPreview(layout){
     var r=layout.rows[i]||{c:{}}; var c=r.c;
     body+='<tr class="'+(r.bold?'tot':'')+'"><td>'+(i+1)+'</td>';
     for(var col=1;col<=14;col++){
-      if(col===12) { body+='<td class="ket">'+(KET[i]||'')+'</td>'; continue; }
+      if(col===12) { body+='<td class="ket">'+esc(KET[i]||'')+'</td>'; continue; }
       body+='<td>'+esc(c[col]||'')+'</td>';
     }
     body+='</tr>';
@@ -769,14 +814,60 @@ $('genBtn').onclick=function(){ runGen('docx'); };
 $('genPdf').onclick=function(){ runGen('pdf'); };
 
 /* ---------- init ---------- */
-function applyMain(m){ if(!m) return; S.main=Object.assign(S.main,m); if(!S.main.segs||!S.main.segs.length) S.main.segs=DEFAULT_SEGS.slice(); if(!S.main.wk) S.main.wk=JSON.parse(JSON.stringify(DEFAULT_WK)); if(!S.main.wk.ph) S.main.wk.ph={s:'0800',e:'1400'};
-  if((m.segv||1)<2){ S.main.segs=(S.main.segs||[]).filter(function(g){ return !(+g.off===1 && g.s==='1400' && g.e==='2100'); }); if(!S.main.segs.length) S.main.segs=DEFAULT_SEGS.slice(); S.main.segv=2; }
-  // v2: Ahad & PH shift changed from 1400-2100 to 0800-1400 (only if still on the old default)
-  if((m.wkv||1)<2){ ['0','ph'].forEach(function(k){ var w=S.main.wk[k]; if(w && w.s==='1400' && w.e==='2100') S.main.wk[k]={s:'0800',e:'1400'}; }); S.main.wkv=2; } }
+function applyMain(m){
+  if(!m || typeof m!=='object') return;
+  if(m.profile && typeof m.profile==='object'){
+    S.main.profile = {
+      nama: clipStr(m.profile.nama, 120),
+      tel: clipStr(m.profile.tel, 120),
+      pekerja: clipStr(m.profile.pekerja, 40),
+      alamat: clipStr(m.profile.alamat, 240),
+      jabatan: clipStr(m.profile.jabatan!=null?m.profile.jabatan:'RADIOLOGI', 80)
+    };
+  }
+  if(m.gaji!=null) S.main.gaji = clipStr(m.gaji, 20);
+  if(typeof m.ket==='string') S.main.ket = clipStr(m.ket, 2000);
+  if(m.lmJenis==='ANGIO' || m.lmJenis==='KARDIAK') S.main.lmJenis = m.lmJenis;
+  if(m.holidays && typeof m.holidays==='object'){
+    var cleanHol={};
+    Object.keys(m.holidays).slice(0, 200).forEach(function(k){
+      if(isIsoDate(k)) cleanHol[k] = clipStr(m.holidays[k], 100);
+    });
+    if(Object.keys(cleanHol).length) S.main.holidays = cleanHol;
+  }
+  if(m.shiftDays && typeof m.shiftDays==='object'){
+    S.main.shiftDays = {'0': !!m.shiftDays['0'], '6': !!m.shiftDays['6']};
+  }
+  if(Array.isArray(m.segs) && m.segs.length){
+    var cleanSegs = m.segs.slice(0, 12).filter(function(g){
+      return g && (g.off===0 || g.off===1) && C.parseTime(g.s)!=null && C.parseTime(g.e)!=null;
+    }).map(function(g){ return {off: +g.off, s: C.fmtTime(C.parseTime(g.s)), e: C.fmtTime(C.parseTime(g.e))}; });
+    if(cleanSegs.length) S.main.segs = cleanSegs;
+  }
+  if(!S.main.segs || !S.main.segs.length) S.main.segs = DEFAULT_SEGS.slice();
+  if((m.segv||1)<2){ S.main.segs = S.main.segs.filter(function(g){ return !(+g.off===1 && g.s==='1400' && g.e==='2100'); }); if(!S.main.segs.length) S.main.segs = DEFAULT_SEGS.slice(); }
+  S.main.segv = 2; S.main.wkv = 2;
+  S.main.wk = JSON.parse(JSON.stringify(DEFAULT_WK));
+  if(typeof m.updatedAt==='number') S.main.updatedAt = m.updatedAt;
+}
+function resetAppMemory(){
+  clearSaveTimers();
+  holCache = {key:null,map:{},moved:{}};
+  S.main = defaultMain();
+  S.months = {};
+  S.months[S.ym] = {entries:[],updatedAt:0};
+  S.editId = null;
+  if($('gaji')) $('gaji').value = '';
+  if($('ocMsg')) $('ocMsg').textContent = '';
+  if($('oneMsg')) $('oneMsg').textContent = '';
+  if($('genMsg')) $('genMsg').textContent = '';
+  refreshAfterLoad();
+}
 function bootUi(){
   S.ym = S.ym || ymOf(todayIso());
   ocSegs = JSON.parse(JSON.stringify(DEFAULT_SEGS));
   buildHk($('ocHk0'),'0800-1700',updateOcPreview); buildHk($('ocHk1'),'0800-1700',updateOcPreview); buildHk($('oneHk'),'0800-1700',updateOnePreview);
+  if($('gajiLbl')) $('gajiLbl').addEventListener('click', function(ev){ ev.stopPropagation(); });
   $('ocDate').value=todayIso(); $('oneDate').value=todayIso(); $('genDate').value=todayIso();
   $('ocDate').onchange(); renderSegs(); renderProfile(); renderHolidays(); renderShift(); renderWkSettings(); renderQuick(); renderKet(); renderLmJenis();
 }
@@ -800,12 +891,16 @@ function hideAuthModal(){
   if($('authModal')) $('authModal').classList.remove('on');
   setAuthNote('');
 }
+function safePhotoUrl(url){
+  return (typeof url==='string' && /^https:\/\/[^\s"'<>]+$/i.test(url)) ? url : '';
+}
 function renderAuthBar(){
   var bar=$('authBar'); if(!bar) return;
   if(AUTH.mode==='user' && AUTH.user){
     var nm = AUTH.user.displayName || AUTH.user.email || 'Pengguna';
     var ini = nm.trim().charAt(0).toUpperCase() || 'U';
-    var av = AUTH.user.photoURL ? '<img src="'+esc(AUTH.user.photoURL)+'" alt="" referrerpolicy="no-referrer">' : '<span class="uinit">'+esc(ini)+'</span>';
+    var pu = safePhotoUrl(AUTH.user.photoURL);
+    var av = pu ? '<img src="'+esc(pu)+'" alt="" referrerpolicy="no-referrer">' : '<span class="uinit">'+esc(ini)+'</span>';
     bar.innerHTML = '<span class="uinfo" title="'+esc(AUTH.user.email||nm)+'">'+av+'<span class="uname">'+esc(nm)+'</span></span><button type="button" class="authbtn" id="btnLogout">Log keluar</button>';
     $('btnLogout').onclick = signOutUser;
   } else if(AUTH.mode==='guest'){
@@ -836,53 +931,62 @@ function hasGuestData(gd){
 }
 
 function enterGuestMode(){
+  clearSaveTimers();
   AUTH.mode = 'guest'; AUTH.user = null;
   lsSet('oncall:guestMode', 1);
   hideAuthModal();
   renderAuthBar();
   S.main = defaultMain(); applyMain(lsGet('oncall:main'));
   S.months = {};
-  var lm = lsGet('oncall:m-'+S.ym); S.months[S.ym] = lm && lm.entries ? lm : {entries:[],updatedAt:0};
+  S.months[S.ym] = sanitizeMonth(lsGet('oncall:m-'+S.ym));
   S.editId = null;
   refreshAfterLoad();
   setSave('Mod Tetamu · Peranti ini ✓');
 }
 
 function enterUserMode(user){
+  clearSaveTimers();
+  var uid0 = user && user.uid;
   AUTH.mode = 'user'; AUTH.user = user;
   lsDel('oncall:guestMode');
   hideAuthModal();
   renderAuthBar();
   setSave('Memuatkan data awan…');
   S.main = defaultMain(); S.months = {}; S.editId = null;
-  Promise.all([loadDoc('main'), loadDoc('m-'+S.ym)]).then(function(res){
+  Promise.all([loadDoc('main', uid0), loadDoc('m-'+S.ym, uid0)]).then(function(res){
+    if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     var cloudMain = res[0], cloudMonth = res[1];
     var gd = localGuestData();
     var maybeMigrate = (!cloudMain && !cloudMonth && hasGuestData(gd))
       ? confirmBox('Data Mod Tetamu ditemui dalam peranti ini. Pindahkan data tersebut ke akaun Google ('+(user.email||'')+')?', 'Ya, pindahkan')
       : Promise.resolve(false);
     return maybeMigrate.then(function(doMig){
+      if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
       if(doMig){
         var batch = AUTH.fbDb.batch();
         if(gd.main){
           applyMain(gd.main);
-          batch.set(docRef('main'), JSON.parse(JSON.stringify(S.main)));
+          batch.set(docRef('main', uid0), JSON.parse(JSON.stringify(S.main)));
         }
         Object.keys(gd.months).forEach(function(mkey){
-          batch.set(docRef(mkey), JSON.parse(JSON.stringify(gd.months[mkey])));
-          if(mkey === 'm-'+S.ym) S.months[S.ym] = gd.months[mkey];
+          if(!/^m-\d{4}-\d{2}$/.test(mkey)) return;
+          var cleanM = sanitizeMonth(gd.months[mkey]);
+          batch.set(docRef(mkey, uid0), JSON.parse(JSON.stringify(cleanM)));
+          if(mkey === 'm-'+S.ym) S.months[S.ym] = cleanM;
         });
         if(!S.months[S.ym]) S.months[S.ym] = {entries:[],updatedAt:0};
         return batch.commit().then(function(){ toast('Data Mod Tetamu berjaya dipindahkan ke awan'); });
       } else {
         if(cloudMain) applyMain(cloudMain);
-        S.months[S.ym] = cloudMonth && cloudMonth.entries ? cloudMonth : {entries:[],updatedAt:0};
+        S.months[S.ym] = sanitizeMonth(cloudMonth);
       }
     });
   }).then(function(){
+    if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     refreshAfterLoad();
     setSave('Disimpan di awan ✓');
   }).catch(function(){
+    if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     S.months[S.ym] = {entries:[],updatedAt:0};
     refreshAfterLoad();
     setSave('Gagal muat data awan ⚠');
@@ -923,9 +1027,7 @@ function signOutUser(){
     }).then(function(){
       AUTH.mode = null; AUTH.user = null;
       lsDel('oncall:guestMode');
-      S.main = defaultMain(); S.months = {}; S.months[S.ym] = {entries:[],updatedAt:0}; S.editId = null;
-      $('gaji').value = '';
-      refreshAfterLoad();
+      resetAppMemory();
       renderAuthBar();
       setSave('Belum log masuk');
       showAuthModal();
@@ -954,13 +1056,15 @@ if(AUTH.configured && AUTH.fbAuth){
     else if(lsGet('oncall:guestMode')){ enterGuestMode(); }
     else {
       AUTH.mode = null; AUTH.user = null;
-      renderAuthBar(); renderMonth(); setSave('Belum log masuk'); showAuthModal();
+      resetAppMemory();
+      renderAuthBar(); setSave('Belum log masuk'); showAuthModal();
     }
   });
 } else {
   if(lsGet('oncall:guestMode')){ enterGuestMode(); }
   else {
-    renderAuthBar(); renderMonth(); setSave('Belum log masuk'); showAuthModal();
+    resetAppMemory();
+    renderAuthBar(); setSave('Belum log masuk'); showAuthModal();
   }
 }
 })();
