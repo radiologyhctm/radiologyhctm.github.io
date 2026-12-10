@@ -327,11 +327,23 @@ function overlaps(a, list){
 function renderPieces(el, res, msgEl){
   msgEl.innerHTML='';
   if(!res.list||!res.list.length){ el.innerHTML=''; if(res.err) msgEl.innerHTML='<div class="warn">'+esc(res.err)+'</div>'; return; }
-  var all=allLoadedEntries();
-  el.innerHTML=res.list.map(function(p){
-    var k=C.classify(p.date,C.parseTime(p.start),hol()); var dup=overlaps(p,all);
-    return '<div class="pvi">'+kBadge(k)+'<span class="d">'+esc(C.fmtDate(p.date).slice(0,5)+' '+C.dayName(p.date))+'</span><span class="tm mono">'+esc(p.start)+'–'+esc(p.end)+' <span class="hint">· '+esc(hm(C.durationMin(p.start,p.end)))+'</span></span>'+(dup?'<span class="tag" style="background:#fff1f1;color:#9b1c1c">bertindih</span>':'')+'</div>';
+  var all=allLoadedEntries(), gj=parseGaji(S.main.gaji), hrRate=gj?gj*12/(313*8):0;
+  var totMin=0, totEq=0, totAmt=0;
+  var rows=res.list.map(function(p){
+    var k=C.classify(p.date,C.parseTime(p.start),hol()), dup=overlaps(p,all);
+    var mins=C.durationMin(p.start,p.end), rStr=C.KADAR_INFO[k].r, f=parseFloat(rStr);
+    var amt=hrRate?Math.round(hrRate*f*mins/60*100)/100:0;
+    totMin+=mins; totEq+=mins/60*f; totAmt+=amt;
+    return '<div class="pvi">'+kBadge(k)+
+      '<span class="d">'+esc(C.fmtDate(p.date).slice(0,5)+' '+C.dayName(p.date))+'</span>'+
+      '<span class="tm mono">'+esc(p.start)+'–'+esc(p.end)+' <span class="hint">· '+esc(hm(mins))+'</span> <span class="pvr">×'+esc(rStr)+'</span></span>'+
+      (dup?'<span class="tag" style="background:#fff1f1;color:#9b1c1c">bertindih</span>':'')+
+      (hrRate?'<span class="pvamt mono">'+esc(rm(amt))+'</span>':'')+
+      '</div>';
   }).join('');
+  totAmt=Math.round(totAmt*100)/100;
+  var totRight=hrRate?'<b class="pvamt mono">'+esc(rm(totAmt))+'</b>':'<span class="hint">×kadar '+esc(totEq.toFixed(2))+' · isi gaji untuk RM</span>';
+  el.innerHTML='<div class="pvlist">'+rows+'</div><div class="pvtot"><span>Jumlah · '+esc(hm(totMin))+' ('+res.list.length+' slot)</span>'+totRight+'</div>';
   if(res.err) msgEl.innerHTML='<div class="warn">'+esc(res.err)+'</div>';
   else if(res.note) msgEl.innerHTML='<div class="hint" style="margin-top:6px">'+esc(res.note)+'</div>';
 }
@@ -490,7 +502,7 @@ function renderCalc(layout){
   out.innerHTML=h;
 }
 var gajiT;
-$('gaji').addEventListener('input',function(){ S.main.gaji=$('gaji').value.trim(); clearTimeout(gajiT); gajiT=setTimeout(function(){ schedule('main'); },500); renderCalc(C.buildLayout(curEntries(),hol())); if(!S.editId) renderList(); });
+$('gaji').addEventListener('input',function(){ S.main.gaji=$('gaji').value.trim(); clearTimeout(gajiT); gajiT=setTimeout(function(){ schedule('main'); },500); renderCalc(C.buildLayout(curEntries(),hol())); if(!S.editId) renderList(); updateOcPreview(); updateOnePreview(); });
 $('gaji').addEventListener('change',function(){ var g=parseGaji($('gaji').value); if(g){ $('gaji').value=g.toFixed(2); S.main.gaji=$('gaji').value; schedule('main'); } });
 
 function renderList(){

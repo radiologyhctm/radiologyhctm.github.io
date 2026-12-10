@@ -319,8 +319,10 @@ details.calc[open] .calcchev{transform:rotate(180deg)}
   .pane-add .callg{gap:3px 8px;margin-top:6px;padding-top:6px;font-size:10.5px}
   .pane-add .calph{margin-top:4px;font-size:11px}
   .pane-add select,.pane-add input[type=text],.pane-add input[type=date]{min-height:34px;padding:5px 10px;font-size:13.5px}
-  .pane-add .pv{max-height:84px;overflow-y:auto;margin-top:7px;gap:4px}
-  .pane-add .pvi{padding:5px 9px;font-size:12.5px}
+  .pane-add .pv{margin-top:7px;gap:5px}
+  .pane-add .pvlist{max-height:118px;overflow-y:auto;gap:4px}
+  .pane-add .pvi{padding:5px 8px;font-size:12.5px}
+  .pane-add .pvtot{padding:5px 9px;font-size:12px}
   .pane-add .btn.pri{min-height:39px;padding:8px 14px}
   .setgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
   .setgrid details{border-top:0;padding-top:0}
@@ -538,14 +540,27 @@ input.t{font-family:"JetBrains Mono",monospace;font-weight:700;text-align:center
 .w100{width:100%}
 
 /* ---------- Preview slots ---------- */
-.pv{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.pv{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.pvlist{display:flex;flex-direction:column;gap:5px}
 .pvi{
-  display:flex;align-items:center;gap:9px;
+  display:flex;align-items:center;gap:8px;
   background:rgba(248,250,255,.8);border:1px solid var(--glass-border);
   border-radius:12px;padding:7px 10px;font-size:13.5px;
 }
-.pvi .d{font-weight:700;min-width:112px;font-variant-numeric:tabular-nums}
+.pvi .d{font-weight:700;min-width:104px;font-variant-numeric:tabular-nums}
 .pvi .tm{flex:1}
+.pvi .pvr{
+  font-size:11px;font-weight:700;color:var(--navy);
+  background:var(--navy-soft);padding:1px 6px;border-radius:6px;white-space:nowrap;
+}
+.pvi .pvamt{font-size:12.5px;font-weight:700;color:var(--navy);white-space:nowrap}
+.pvtot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:7px 11px;border-radius:11px;
+  background:rgba(59,73,184,.09);border:1px solid rgba(59,73,184,.2);
+  font-size:12.5px;font-weight:700;color:var(--ink);
+}
+.pvtot .pvamt{font-size:13.5px;font-weight:800;color:var(--navy)}
 .hint{font-size:12px;color:var(--muted)}
 
 #ketTxt{
