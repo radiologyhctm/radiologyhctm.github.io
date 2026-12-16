@@ -586,6 +586,7 @@ function renderPreview(layout){
 
 function renderMonth(){
   $('mLbl').textContent=C.monthLabel(S.ym); if(calYm) renderOcCal();
+  if($('wipeTitle')) $('wipeTitle').textContent='Padam data bulan '+C.monthLabel(S.ym).toLowerCase().replace(/(^|\s)\S/g,function(c){return c.toUpperCase();});
   var layout=C.buildLayout(curEntries(),hol());
   renderSummary(layout); renderList(); renderPreview(layout);
   $('genMsg').innerHTML = layout.overflow ? '<div class="warn err">Borang hanya ada 31 baris; bulan ini perlukan '+layout.rows.length+'. Gabungkan slot berturutan atau buang yang tidak dituntut.</div>' : '';
@@ -712,33 +713,18 @@ if($('bkFile')) $('bkFile').addEventListener('change',function(ev){
   reader.readAsText(file);
 });
 
-/* ---------- wipe everything ---------- */
+/* ---------- wipe current month only ---------- */
 $('wipeAll').onclick=function(){
-  var who = AUTH.mode==='user' ? 'akaun Google anda di awan' : 'peranti ini (Mod Tetamu)';
-  confirmBox('Padam SEMUA data dalam '+who+'? Semua slot bagi semua bulan, maklumat pemohon, gaji pokok dan tetapan akan dipadam. Tindakan ini tidak boleh dibatalkan.','Ya, padam semua').then(function(ok){
+  var n=curEntries().length;
+  if(!n){ toast('Tiada data untuk '+C.monthLabel(S.ym)); return; }
+  confirmBox('Padam semua '+n+' slot bagi bulan '+C.monthLabel(S.ym)+' sahaja? Bulan lain, maklumat pemohon, gaji pokok dan tetapan tidak akan dipadam. Tindakan ini tidak boleh dibatalkan.','Ya, padam bulan ini').then(function(ok){
     if(!ok) return;
-    var btn=$('wipeAll'); btn.disabled=true;
-    var done = function(){
-      S.main=defaultMain(); S.months={}; S.months[S.ym]={entries:[],updatedAt:0}; S.editId=null;
-      $('gaji').value='';
-      refreshAfterLoad();
-      setSave(AUTH.mode==='user' ? 'Disimpan di awan ✓' : 'Mod Tetamu · Peranti ini ✓');
-      btn.disabled=false; toast('Semua data dipadam');
-    };
-    if(AUTH.mode==='user' && AUTH.user && AUTH.fbDb){
-      Object.keys(saveTimers).forEach(function(k){ clearTimeout(saveTimers[k]); delete saveTimers[k]; });
-      pendingDocs={};
-      AUTH.fbDb.collection('users').doc(AUTH.user.uid).collection('docs').get().then(function(snap){
-        var batch = AUTH.fbDb.batch();
-        snap.forEach(function(d){ batch.delete(d.ref); });
-        return batch.commit();
-      }).then(done).catch(function(){
-        btn.disabled=false; toast('Gagal memadam data di awan');
-      });
-    } else {
-      try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('oncall:')===0 && k!=='oncall:guestMode' && k!=='oncall:theme') ks.push(k); } ks.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
-      done();
-    }
+    var md=S.months[S.ym]||(S.months[S.ym]={entries:[],updatedAt:0});
+    md.entries=md.entries.filter(function(e){ return ymOf(e.date)!==S.ym; });
+    S.editId=null;
+    schedule('m-'+S.ym);
+    renderMonth();
+    toast('Semua '+n+' slot bagi '+C.monthLabel(S.ym)+' dipadam');
   });
 };
 
