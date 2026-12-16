@@ -337,7 +337,7 @@ function renderPieces(el, res, msgEl){
     return '<div class="pvi">'+kBadge(k)+
       '<span class="d">'+esc(C.fmtDate(p.date).slice(0,5)+' '+C.dayName(p.date))+'</span>'+
       '<span class="tm mono">'+esc(p.start)+'–'+esc(p.end)+' <span class="hint">· '+esc(hm(mins))+'</span> <span class="pvr">×'+esc(rStr)+'</span></span>'+
-      (dup?'<span class="tag" style="background:#fff1f1;color:#9b1c1c">bertindih</span>':'')+
+      (dup?'<span class="tag dup">bertindih</span>':'')+
       (hrRate?'<span class="pvamt mono">'+esc(rm(amt))+'</span>':'')+
       '</div>';
   }).join('');
@@ -736,7 +736,7 @@ $('wipeAll').onclick=function(){
         btn.disabled=false; toast('Gagal memadam data di awan');
       });
     } else {
-      try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('oncall:')===0 && k!=='oncall:guestMode') ks.push(k); } ks.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
+      try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('oncall:')===0 && k!=='oncall:guestMode' && k!=='oncall:theme') ks.push(k); } ks.forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
       done();
     }
   });
@@ -1053,6 +1053,32 @@ if($('authModal')) $('authModal').addEventListener('click',function(ev){
 });
 if($('btnGoogle')) $('btnGoogle').onclick = signInGoogle;
 if($('btnGuest')) $('btnGuest').onclick = function(){ enterGuestMode(); toast('Menggunakan Mod Tetamu (data disimpan dalam peranti)'); };
+
+/* ---------- theme (light / dark) ---------- */
+function applyTheme(dark, save){
+  var root = document.documentElement;
+  if(dark) root.setAttribute('data-theme', 'dark');
+  else root.removeAttribute('data-theme');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', dark ? '#0b1020' : '#ffffff');
+  var btn = $('themeBtn'), lbl = $('themeLbl');
+  if(btn){
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    btn.setAttribute('aria-label', dark ? 'Tukar ke tema terang' : 'Tukar ke tema gelap');
+  }
+  if(lbl) lbl.textContent = dark ? 'Terang' : 'Gelap';
+  if(save){ try{ localStorage.setItem('oncall:theme', dark ? 'dark' : 'light'); }catch(e){} }
+}
+(function(){
+  var isDark = false;
+  try{ isDark = localStorage.getItem('oncall:theme') === 'dark'; }catch(e){}
+  applyTheme(isDark, false);
+  if($('themeBtn')) $('themeBtn').onclick = function(){
+    var nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
+    applyTheme(nextDark, true);
+    toast(nextDark ? 'Tema gelap diaktifkan' : 'Tema terang diaktifkan');
+  };
+})();
 
 S.ym = ymOf(todayIso());
 S.months[S.ym] = {entries:[],updatedAt:0};
