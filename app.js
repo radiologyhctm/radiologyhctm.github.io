@@ -41,12 +41,14 @@ var DEFAULT_WK = {"6":{s:"0800",e:"1400"},"0":{s:"0800",e:"1400"},"ph":{s:"0800"
 var DEFAULT_KET = ["MENJALANKAN","TUGAS LEBIH MASA","DI","JABATAN RADIOLOGI,","WAD-WAD,","UNIT KECEMASAN","DAN","DEWAN BEDAH","HCTM"];
 var KET_PRESETS = { hctm: DEFAULT_KET, ct: ["MENJALANKAN","TUGAS LEBIH MASA","DI","CT SCAN"] };
 function ketPresetOf(){ var t=ketLines().join('\n').replace(/\n+$/,''); for(var k in KET_PRESETS){ if(KET_PRESETS[k].join('\n')===t) return k; } return 'custom'; }
-// KETERANGAN column for every form row: the main text from row 2, then "LEBIH MASA / <jenis>" beside each lebih masa section.
+// KETERANGAN column for every form row: main text from row 2 (when Oncall exists or no labelled lebih masa), then "LEBIH MASA / <jenis>" beside each lebih masa section.
 function ketAll(layout){
-  var arr=ketRows().slice(0,31), last=0;
+  var labels=layout.labels||[];
+  var onlyLabelledLm=!layout.hasOc && labels.length>0;
+  var arr=onlyLabelledLm ? [] : ketRows().slice(0,31), last=0;
   arr.forEach(function(t,i){ if(t) last=i+1; });
-  var cur=last?Math.max(last+2,14):1;
-  (layout.labels||[]).forEach(function(lb){
+  var cur=onlyLabelledLm ? 1 : (last?Math.max(last+2,14):1);
+  labels.forEach(function(lb){
     var r=Math.max(lb.r,cur); if(r+1>31) return;
     arr[r-1]='LEBIH MASA'; arr[r]=lb.jenis; cur=r+2;
   });

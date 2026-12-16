@@ -110,16 +110,18 @@ var Core = (function () {
     var rows = [], totals = {}, grand = 0;
     KADAR.forEach(function (k) { totals[k] = 0; });
     var labels = [];
+    var ocList = entries.filter(function (en) { return isOncallEntry(en, holidays); });
+    var hasOc = ocList.length > 0;
     var lm = entries.filter(function (en) { return !isOncallEntry(en, holidays); });
-    var sections = [{ list: entries.filter(function (en) { return isOncallEntry(en, holidays); }), sec: 'oc' }];
+    var sections = [{ list: ocList, sec: 'oc' }];
     ['KARDIAK', 'ANGIO'].forEach(function (j) { sections.push({ list: lm.filter(function (en) { return en.jenis === j; }), sec: 'lm', jenis: j }); });
     sections.push({ list: lm.filter(function (en) { return en.jenis !== 'KARDIAK' && en.jenis !== 'ANGIO'; }), sec: 'lm' });
     sections.forEach(function (S2, si) {
       var list = S2.list;
       if (!list.length) return;
       if (rows.length) rows.push({ c: {}, bold: false, kind: 'blank' });
-      // the KETERANGAN brace on the form covers rows 1-13, so a labelled lebih masa section starts at row 14 or later
-      if (S2.jenis) { while (rows.length < 13) rows.push({ c: {}, bold: false, kind: 'blank' }); labels.push({ r: rows.length + 1, jenis: S2.jenis }); }
+      // only push labelled lebih masa below row 13 when Oncall rows exist above it (to avoid overlapping Oncall KETERANGAN rows 1-13)
+      if (S2.jenis) { if (hasOc) { while (rows.length < 13) rows.push({ c: {}, bold: false, kind: 'blank' }); } labels.push({ r: rows.length + 1, jenis: S2.jenis }); }
       var groups = {};
       KADAR.forEach(function (k) { groups[k] = []; });
       list.forEach(function (en) { groups[entryKadar(en, holidays, weekendDays)].push(en); });
@@ -144,7 +146,7 @@ var Core = (function () {
       });
     });
     KADAR.forEach(function (k) { if (!totals[k]) delete totals[k]; });
-    return { rows: rows, totals: totals, grand: grand, labels: labels, overflow: rows.length > 31 };
+    return { rows: rows, totals: totals, grand: grand, labels: labels, hasOc: hasOc, overflow: rows.length > 31 };
   }
 
   function xmlEsc(s) {
