@@ -87,6 +87,7 @@ function initFirebase(){
     if(!firebase.apps.length) firebase.initializeApp(cfg);
     AUTH.fbAuth = firebase.auth();
     AUTH.fbDb = firebase.firestore();
+    try{ AUTH.fbDb.enablePersistence({ synchronizeTabs: true }).catch(function(){}); }catch(e){}
     AUTH.configured = true;
   }catch(e){
     AUTH.configured = false;
@@ -98,7 +99,12 @@ function docRef(name, uidOverride){
   return AUTH.fbDb.collection('users').doc(u).collection('docs').doc(name);
 }
 
-function setSave(t){ $('saveState').textContent=t; }
+function isOffline(){ return typeof navigator !== 'undefined' && navigator.onLine === false; }
+function setSave(t, off){
+  var el = $('saveState'); if(!el) return;
+  el.textContent = t;
+  el.classList.toggle('off', !!(off || isOffline()));
+}
 
 function clearSaveTimers(){
   Object.keys(saveTimers).forEach(function(k){ clearTimeout(saveTimers[k]); delete saveTimers[k]; });
@@ -108,12 +114,13 @@ function clearSaveTimers(){
 function writeCloudDoc(targetUid, name, obj){
   if(!targetUid || AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==targetUid || !AUTH.fbDb) return Promise.resolve();
   var payload = JSON.parse(JSON.stringify(obj));
+  if(isOffline()) setSave('Luar talian · Disimpan (tunggu talian)', true);
   return docRef(name, targetUid).set(payload).then(function(){
-    if(pendingDocs[name] && pendingDocs[name].uid===targetUid) delete pendingDocs[name];
-    if(AUTH.mode==='user' && AUTH.user && AUTH.user.uid===targetUid && !Object.keys(pendingDocs).length) setSave('Disimpan di awan ✓');
+    if(pendingDocs[name] && pendingDocs[name].uid===targetUid && pendingDocs[name].obj===obj) delete pendingDocs[name];
+    if(AUTH.mode==='user' && AUTH.user && AUTH.user.uid===targetUid && !Object.keys(pendingDocs).length) setSave('Disimpan di awan ✓', false);
   }).catch(function(err){
     if(AUTH.mode==='user' && AUTH.user && AUTH.user.uid===targetUid){
-      setSave('Gagal simpan awan ⚠');
+      setSave('Gagal simpan awan ⚠', true);
       toast('Gagal simpan ke awan: '+(err&&err.message?err.message:'semak sambungan'));
     }
   });
@@ -126,7 +133,7 @@ function flushPendingSaves(){
     var p = pendingDocs[name];
     if(p) ps.push(writeCloudDoc(p.uid, name, p.obj));
   });
-  return Promise.all(ps);
+  return isOffline() ? Promise.resolve() : Promise.all(ps);
 }
 
 function schedule(name){
@@ -137,7 +144,7 @@ function schedule(name){
     var targetUid = AUTH.user.uid;
     var snap = JSON.parse(JSON.stringify(obj));
     pendingDocs[name] = { uid: targetUid, obj: snap };
-    setSave('Menyimpan ke awan…');
+    setSave(isOffline() ? 'Luar talian · Disimpan (tunggu talian)' : 'Menyimpan ke awan…', isOffline());
     clearTimeout(saveTimers[name]);
     saveTimers[name] = setTimeout(function(){
       delete saveTimers[name];
@@ -145,7 +152,7 @@ function schedule(name){
     }, 450);
   } else if(AUTH.mode==='guest'){
     lsSet(keyFor(name), obj);
-    setSave('Mod Tetamu · Peranti ini ✓');
+    setSave(isOffline() ? 'Luar talian · Peranti ini ✓' : 'Mod Tetamu · Peranti ini ✓', isOffline());
   }
 }
 
@@ -916,7 +923,7 @@ function localGuestData(){
   try{
     for(var i=0;i<localStorage.length;i++){
       var k=localStorage.key(i);
-      if(!k || k.indexOf('oncall:')!==0 || k==='oncall:guestMode') continue;
+      if(!k || k.indexOf('oncall:')!==0 || k==='oncall:guestMode' || k==='oncall:theme') continue;
       var v=lsGet(k); if(!v) continue;
       if(k==='oncall:main') res.main = v;
       else if(k.indexOf('oncall:m-')===0 && v.entries && v.entries.length) res.months[k.slice(7)] = v;
@@ -941,7 +948,7 @@ function enterGuestMode(){
   S.months[S.ym] = sanitizeMonth(lsGet('oncall:m-'+S.ym));
   S.editId = null;
   refreshAfterLoad();
-  setSave('Mod Tetamu · Peranti ini ✓');
+  setSave(isOffline() ? 'Luar talian · Peranti ini ✓' : 'Mod Tetamu · Peranti ini ✓', isOffline());
 }
 
 function enterUserMode(user){
@@ -957,7 +964,7 @@ function enterUserMode(user){
     if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     var cloudMain = res[0], cloudMonth = res[1];
     var gd = localGuestData();
-    var maybeMigrate = (!cloudMain && !cloudMonth && hasGuestData(gd))
+    var maybeMigrate = (!isOffline() && !cloudMain && !cloudMonth && hasGuestData(gd))
       ? confirmBox('Data Mod Tetamu ditemui dalam peranti ini. Pindahkan data tersebut ke akaun Google ('+(user.email||'')+')?', 'Ya, pindahkan')
       : Promise.resolve(false);
     return maybeMigrate.then(function(doMig){
@@ -984,7 +991,7 @@ function enterUserMode(user){
   }).then(function(){
     if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     refreshAfterLoad();
-    setSave('Disimpan di awan ✓');
+    setSave(isOffline() ? 'Luar talian · Data tempatan ✓' : 'Disimpan di awan ✓', isOffline());
   }).catch(function(){
     if(AUTH.mode!=='user' || !AUTH.user || AUTH.user.uid!==uid0) return;
     S.months[S.ym] = {entries:[],updatedAt:0};
@@ -994,6 +1001,10 @@ function enterUserMode(user){
 }
 
 function signInGoogle(){
+  if(isOffline()){
+    setAuthNote('Tiada sambungan internet untuk log masuk Google. Anda boleh guna Mod Tetamu (Guest) secara luar talian dahulu.');
+    return;
+  }
   if(!AUTH.configured || !AUTH.fbAuth){
     setAuthNote('Konfigurasi Firebase belum dimasukkan dalam firebase-config.js. Anda boleh guna Mod Tetamu dahulu sementara menunggu tetapan Firebase selesai.');
     return;
@@ -1019,7 +1030,11 @@ function signInGoogle(){
 
 function signOutUser(){
   if(!AUTH.user) return;
-  confirmBox('Log keluar daripada akaun '+(AUTH.user.email||AUTH.user.displayName||'')+'? Data anda kekal selamat di awan.', 'Log keluar').then(function(ok){
+  var hasUnsynced = isOffline() && Object.keys(pendingDocs).length > 0;
+  var msg = hasUnsynced
+    ? 'Anda sedang luar talian dan masih ada perubahan yang belum sempat disegerakkan ke awan. Sambung internet dahulu jika mahu pasti data terkini tersimpan di awan. Teruskan log keluar?'
+    : 'Log keluar daripada akaun '+(AUTH.user.email||AUTH.user.displayName||'')+'? Data anda kekal selamat di awan.';
+  confirmBox(msg, 'Log keluar').then(function(ok){
     if(!ok) return;
     setSave('Menyimpan sebelum log keluar…');
     flushPendingSaves().then(function(){
@@ -1067,6 +1082,23 @@ function applyTheme(dark, save){
     toast(nextDark ? 'Tema gelap diaktifkan' : 'Tema terang diaktifkan');
   };
 })();
+
+/* ---------- offline PWA (service worker & network status) ---------- */
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./sw.js').catch(function(){});
+  });
+}
+window.addEventListener('offline', function(){
+  if(AUTH.mode==='guest') setSave('Luar talian · Peranti ini ✓', true);
+  else if(AUTH.mode==='user') setSave(Object.keys(pendingDocs).length ? 'Luar talian · Disimpan (tunggu talian)' : 'Luar talian · Data tempatan ✓', true);
+  toast('Mod luar talian — aplikasi masih boleh digunakan');
+});
+window.addEventListener('online', function(){
+  if(AUTH.mode==='guest') setSave('Mod Tetamu · Peranti ini ✓', false);
+  else if(AUTH.mode==='user') setSave(Object.keys(pendingDocs).length ? 'Menyegerakkan ke awan…' : 'Disimpan di awan ✓', false);
+  toast(AUTH.mode==='user' ? 'Talian pulih — menyegerakkan data awan' : 'Talian internet pulih');
+});
 
 S.ym = ymOf(todayIso());
 S.months[S.ym] = {entries:[],updatedAt:0};

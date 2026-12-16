@@ -1,21 +1,26 @@
 {
- "name": "Tuntutan Oncall – Radiologi HCTM",
- "short_name": "Tuntutan Oncall",
- "start_url": ".",
- "display": "standalone",
- "background_color": "#f4f6f8",
- "theme_color": "#0a3d5c",
- "lang": "ms",
- "icons": [
-  {
-   "src": "icon-192.png",
-   "sizes": "192x192",
-   "type": "image/png"
-  },
-  {
-   "src": "icon-512.png",
-   "sizes": "512x512",
-   "type": "image/png"
-  }
- ]
+  "id": "./",
+  "name": "Tuntutan Oncall – Radiologi HCTM",
+  "short_name": "Tuntutan Oncall",
+  "description": "Kalkulator dan penjana borang tuntutan elaun kerja lebih masa / oncall Jabatan Radiologi HCTM (boleh digunakan luar talian).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b49b8",
+  "lang": "ms",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
