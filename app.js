@@ -1063,7 +1063,7 @@ function applyTheme(dark, save){
   if(dark) root.setAttribute('data-theme', 'dark');
   else root.removeAttribute('data-theme');
   var meta = document.querySelector('meta[name="theme-color"]');
-  if(meta) meta.setAttribute('content', dark ? '#0b1020' : '#ffffff');
+  if(meta) meta.setAttribute('content', dark ? '#0b1830' : '#e0e7ff');
   var btn = $('themeBtn'), lbl = $('themeLbl');
   if(btn){
     btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
