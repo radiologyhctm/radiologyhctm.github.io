@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://tuntutan-oncall-hctm.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; worker-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com https://tuntutan-oncall-hctm.firebaseapp.com https://www.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://tuntutan-oncall-hctm.firebaseapp.com https://accounts.google.com; manifest-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Tuntutan Oncall V2.2 – Borang Kerja Lebih Masa</title>
 <meta name="theme-color" content="#e0e7ff">
 <script src="theme.js?v=2.2.4"></script>
@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="lib/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"></script>
 <script src="lib/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"></script>
-<link rel="stylesheet" href="style.css?v=2.2.8">
+<link rel="stylesheet" href="style.css?v=2.2.9">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true">
@@ -69,7 +69,7 @@
       <div class="sumleft">
         <div class="big" id="sumTotal">0<small> jam</small></div>
         <div class="sumbar">
-          <div class="rowsbar"><i id="rowsBar" style="width:0"></i></div>
+          <div class="rowsbar"><i id="rowsBar"></i></div>
           <div class="rowsinfo"><span id="rowsInfo">0 / 31 baris borang digunakan</span><span id="eqInfo"></span></div>
         </div>
       </div>
@@ -106,21 +106,21 @@
         <div class="f">Tarikh oncall</div>
         <input type="hidden" id="ocDate">
         <div class="cal" id="ocCal"></div>
-        <div class="grid g2" style="margin-top:9px">
+        <div class="grid g2 mt9">
           <label class="f">Hakiki hari itu<div class="hk" id="ocHk0"></div></label>
           <label class="f">Hakiki esok<div class="hk" id="ocHk1"></div></label>
         </div>
         <div class="segs" hidden>
-          <div class="hint" style="margin-bottom:8px">Slot kerja lebih masa (ubah jika perlu):</div>
+          <div class="hint mb8">Slot kerja lebih masa (ubah jika perlu):</div>
           <div id="ocSegs"></div>
-          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+          <div class="row-between">
             <button class="linkbtn" id="ocAddSeg">+ Tambah slot</button>
             <button class="linkbtn" id="ocSaveDef">Simpan slot ini sebagai lalai</button>
           </div>
         </div>
         <div class="pv" id="ocPv"></div>
         <div id="ocMsg"></div>
-        <button class="btn pri w100" style="margin-top:9px" id="ocAdd">Tambah ke senarai</button>
+        <button class="btn pri w100 mt9" id="ocAdd">Tambah ke senarai</button>
       </div>
 
       <div id="tab-one" hidden>
@@ -130,19 +130,19 @@
           <label class="f">Tarikh<input type="date" id="oneDate"></label>
           <label class="f">Waktu hakiki<div class="hk" id="oneHk"></div></label>
         </div>
-        <div class="grid g2" style="margin-top:9px">
+        <div class="grid g2 mt9">
           <label class="f">Mula<input type="text" class="t" inputmode="numeric" maxlength="5" placeholder="2100" id="oneS"></label>
           <label class="f">Tamat<input type="text" class="t" inputmode="numeric" maxlength="5" placeholder="2200" id="oneE"></label>
         </div>
         <div class="pv" id="onePv"></div>
         <div id="oneMsg"></div>
-        <button class="btn pri w100" style="margin-top:9px" id="oneAdd">Tambah ke senarai</button>
+        <button class="btn pri w100 mt9" id="oneAdd">Tambah ke senarai</button>
       </div>
     </section>
 
     <!-- Senarai -->
     <section class="card pane-list">
-      <h2 style="justify-content:space-between"><span style="display:flex;align-items:center;gap:8px"><span class="n">2</span>Senarai <span id="listLbl" style="font-weight:600;color:var(--muted)"></span></span><button class="btn ghost delall" id="delAll" hidden>🗑 Padam semua</button></h2>
+      <h2 class="h2-split"><span class="h2-title"><span class="n">2</span>Senarai <span id="listLbl" class="list-lbl"></span></span><button class="btn ghost delall" id="delAll" hidden>🗑 Padam semua</button></h2>
       <div class="listscroll" id="list"></div>
     </section>
   </div>
@@ -155,7 +155,7 @@
       <div class="genbtns"><button class="btn acc" id="genBtn">⬇ Word (.docx)</button><button class="btn pri" id="genPdf">⬇ PDF</button></div>
     </div>
     <div id="genMsg"></div>
-    <details style="margin-top:10px" open>
+    <details class="mt10" open>
       <summary>Pratonton borang</summary>
       <div class="pvwrap"><table class="form" id="pvTable"></table></div>
     </details>
@@ -180,7 +180,7 @@
         </details>
         <details hidden>
           <summary>Syif hujung minggu &amp; cuti umum (dituntut sebagai lebih masa)</summary>
-          <p class="hint" style="margin-top:0">Syif ini dimasukkan automatik apabila tarikh oncall jatuh pada Sabtu, Ahad atau cuti umum (hari bekerja yang menjadi PH, termasuk cuti ganti). Hari off selepas oncall (Sabtu, Ahad atau PH yang jatuh esok selepas oncall) menggunakan syif "Hari off selepas oncall" sahaja. Kosongkan masa jika tiada syif pada hari itu.</p>
+          <p class="hint mt0">Syif ini dimasukkan automatik apabila tarikh oncall jatuh pada Sabtu, Ahad atau cuti umum (hari bekerja yang menjadi PH, termasuk cuti ganti). Hari off selepas oncall (Sabtu, Ahad atau PH yang jatuh esok selepas oncall) menggunakan syif "Hari off selepas oncall" sahaja. Kosongkan masa jika tiada syif pada hari itu.</p>
           <div class="grid g2">
             <label class="f">Sabtu – mula<input type="text" class="t" inputmode="numeric" maxlength="5" id="wk6s"></label>
             <label class="f">Sabtu – tamat<input type="text" class="t" inputmode="numeric" maxlength="5" id="wk6e"></label>
@@ -194,14 +194,14 @@
         </details>
         <details id="ketBox" open>
           <summary>Keterangan borang</summary>
-          <p class="hint" style="margin-top:0">Teks dalam lajur KETERANGAN borang. Satu baris di sini = satu baris dalam borang, bermula pada baris 2 (maksimum 30 baris). Sebaiknya tidak lebih ~20 aksara sebaris.</p>
-          <label class="f" style="margin-bottom:8px">Pilih keterangan<select id="ketPreset">
+          <p class="hint mt0">Teks dalam lajur KETERANGAN borang. Satu baris di sini = satu baris dalam borang, bermula pada baris 2 (maksimum 30 baris). Sebaiknya tidak lebih ~20 aksara sebaris.</p>
+          <label class="f mb8">Pilih keterangan<select id="ketPreset">
             <option value="hctm">MENJALANKAN TUGAS LEBIH MASA DI JABATAN RADIOLOGI, WAD-WAD, UNIT KECEMASAN DAN DEWAN BEDAH HCTM</option>
             <option value="ct">MENJALANKAN TUGAS LEBIH MASA DI CT SCAN</option>
             <option value="custom">Teks sendiri (ubah di bawah)</option>
           </select></label>
           <textarea id="ketTxt" rows="7" spellcheck="false"></textarea>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
+          <div class="row-between mt6">
             <span class="hint" id="ketInfo"></span>
             <button class="linkbtn" id="ketReset">↺ Pulihkan teks asal</button>
           </div>
@@ -211,7 +211,7 @@
 
     <!-- Padam data bulan ini -->
     <section class="card">
-      <div class="danger" style="margin-top:0">
+      <div class="danger mt0">
         <div><b id="wipeTitle">Padam data bulan ini</b><span class="hint">Hanya semua slot oncall &amp; lebih masa bagi bulan yang dipilih dipadam. Bulan lain, maklumat pemohon, gaji pokok dan tetapan kekal selamat.</span></div>
         <button class="btn" id="wipeAll">🗑 Padam bulan ini</button>
       </div>
@@ -249,6 +249,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" integrity="sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3" crossorigin="anonymous"></script>
 <script src="firebase-config.js?v=2.2"></script>
 <script src="core.js?v=2.2.4"></script>
-<script src="app.js?v=2.2.11"></script>
+<script src="app.js?v=2.2.12"></script>
 </body>
 </html>

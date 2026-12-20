@@ -1,13 +1,13 @@
 /* Tuntutan Oncall V2.2 – Offline Service Worker */
-var CACHE_NAME = 'oncall-v2.2.11';
+var CACHE_NAME = 'oncall-v2.2.12';
 var PRECACHE_URLS = [
   './',
   './index.html',
-  './style.css?v=2.2.8',
+  './style.css?v=2.2.9',
   './theme.js?v=2.2.4',
   './firebase-config.js?v=2.2',
   './core.js?v=2.2.4',
-  './app.js?v=2.2.11',
+  './app.js?v=2.2.12',
   './lib/jszip.min.js',
   './lib/jspdf.umd.min.js',
   './template.json',

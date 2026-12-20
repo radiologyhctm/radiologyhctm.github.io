@@ -354,7 +354,7 @@ function renderPieces(el, res, msgEl){
   var totRight=hrRate?'<b class="pvamt mono">'+esc(rm(totAmt))+'</b>':'<span class="hint">×kadar '+esc(totEq.toFixed(2))+' · isi gaji untuk RM</span>';
   el.innerHTML='<div class="pvlist">'+rows+'</div><div class="pvtot"><span>Jumlah · '+esc(hm(totMin))+' ('+res.list.length+' slot)</span>'+totRight+'</div>';
   if(res.err) msgEl.innerHTML='<div class="warn">'+esc(res.err)+'</div>';
-  else if(res.note) msgEl.innerHTML='<div class="hint" style="margin-top:6px">'+esc(res.note)+'</div>';
+  else if(res.note) msgEl.innerHTML='<div class="hint mt6">'+esc(res.note)+'</div>';
 }
 function allLoadedEntries(){ var a=[]; Object.keys(S.months).forEach(function(k){ a=a.concat(S.months[k].entries); }); return a; }
 
@@ -487,7 +487,7 @@ function renderCalc(layout){
   var g=parseGaji(S.main.gaji), out=$('calcOut'), pill=$('calcPill');
   if(!g){
     if(pill){ pill.textContent=''; pill.className='calcpill'; }
-    out.innerHTML='<p class="hint" style="margin:8px 0 0">Masukkan gaji pokok untuk kira anggaran tuntutan bulan ini dan semak had 1/3 gaji.</p>';
+    out.innerHTML='<p class="hint calc-empty">Masukkan gaji pokok untuk kira anggaran tuntutan bulan ini dan semak had 1/3 gaji.</p>';
     return;
   }
   var hr=g*12/(313*8), total=0, rows='';
@@ -503,12 +503,14 @@ function renderCalc(layout){
   var h='<table class="ctab"><tr><td colspan="2" class="hint">Kadar sejam = '+rm(g)+' × 12 ÷ (313 × 8)</td><td class="r">'+rm(Math.round(hr*100)/100)+'</td></tr>'+rows+
     '<tr class="tot"><td colspan="2">Jumlah tuntutan</td><td class="r">'+rm(total)+'</td></tr></table>'+
     '<div class="lims"><div class="lim"><span>Gaji pokok</span><b>'+rm(g)+'</b></div><div class="lim"><span>1/3 gaji (had)</span><b>'+rm(t1)+'</b></div><div class="lim"><span>2/3 gaji</span><b>'+rm(t2)+'</b></div></div>'+
-    '<div class="capbar"><i style="width:'+Math.min(100,pct)+'%;background:'+(pct>100?'var(--bad)':pct>=90?'var(--yellow)':'var(--ok)')+'"></i></div>'+
+    '<div class="capbar"><i id="capBar"></i></div>'+
     '<div class="rowsinfo"><span>'+pct.toFixed(1)+'% daripada had 1/3 gaji</span><span>'+(total<=t1?'Baki: '+rm(Math.round((t1-total)*100)/100):'')+'</span></div>';
   if(total>t1) h+='<div class="alert bad"><span>⚠</span><span>Tuntutan '+rm(total)+' MELEBIHI had 1/3 gaji ('+rm(t1)+') sebanyak '+rm(Math.round((total-t1)*100)/100)+'. Kurangkan slot yang dituntut, atau dapatkan kelulusan Ketua Jabatan / tuntut lebihan sebagai cuti gantian.</span></div>';
   else if(pct>=90) h+='<div class="alert mid"><span>!</span><span>Tuntutan menghampiri had 1/3 gaji.</span></div>';
   else if(total>0) h+='<div class="alert ok"><span>✓</span><span>Tuntutan dalam had 1/3 gaji.</span></div>';
   out.innerHTML=h;
+  var cb=$('capBar');
+  if(cb){ cb.style.width=Math.min(100,pct)+'%'; cb.style.background=pct>100?'var(--bad)':pct>=90?'var(--yellow)':'var(--ok)'; }
 }
 var gajiT;
 $('gaji').addEventListener('input',function(){ S.main.gaji=$('gaji').value.trim(); clearTimeout(gajiT); gajiT=setTimeout(function(){ schedule('main'); },500); renderCalc(C.buildLayout(curEntries(),hol())); if(!S.editId) renderList(); updateOcPreview(); updateOnePreview(); });
@@ -531,8 +533,8 @@ function renderList(){
         h+='<div class="edit" data-id="'+esc(e.id)+'"><div class="grid g3"><label class="f">Tarikh<input type="date" data-f="date" value="'+esc(e.date)+'"></label>'+
           '<label class="f">Mula<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="start" value="'+esc(e.start)+'"></label>'+
           '<label class="f">Tamat<input type="text" class="t" inputmode="numeric" maxlength="5" data-f="end" value="'+esc(e.end)+'"></label></div>'+
-          '<label class="f" style="margin-top:8px">Waktu hakiki<div class="hk" data-hk="1"></div></label>'+
-          '<div style="display:flex;gap:8px;margin-top:10px;justify-content:space-between"><button class="btn ghost" data-act="del">Padam</button><span style="display:flex;gap:8px"><button class="btn ghost" data-act="cancel">Batal</button><button class="btn pri" data-act="save">Simpan</button></span></div></div>';
+          '<label class="f mt8">Waktu hakiki<div class="hk" data-hk="1"></div></label>'+
+          '<div class="edit-acts"><button class="btn ghost" data-act="del">Padam</button><span class="edit-acts-r"><button class="btn ghost" data-act="cancel">Batal</button><button class="btn pri" data-act="save">Simpan</button></span></div></div>';
       } else {
         var opts='<option value="">'+esc(auto)+' (auto)</option>'+C.KADAR.map(function(x){ return '<option value="'+x+'"'+(e.kadar===x?' selected':'')+'>'+x+' · '+C.KADAR_INFO[x].r+'</option>'; }).join('');
         h+='<div class="ent" data-id="'+esc(e.id)+'"><div><span class="tm">'+esc(e.start)+'–'+esc(e.end)+'</span><span class="du">'+esc(hm(C.durationMin(e.start,e.end)))+'</span>'+
@@ -636,7 +638,7 @@ function renderHolidays(){
   var years={}; keys.forEach(function(k){ (years[k.slice(0,4)]=years[k.slice(0,4)]||[]).push(k); });
   if(!years[yr]) years[yr]=[];
   var row = function(k){
-    var dn='<span class="dt">'+C.fmtDate(k).slice(0,5)+'</span><span class="hint" style="min-width:34px">'+C.dayName(k).slice(0,3)+'</span>';
+    var dn='<span class="dt">'+C.fmtDate(k).slice(0,5)+'</span><span class="hint hol-wd">'+C.dayName(k).slice(0,3)+'</span>';
     if(autoT[k]) return '<div class="hol auto">'+dn+'<span class="nm">'+esc(H.map[k])+' <span class="tag ph">auto</span></span></div>';
     if(H.moved[k]) return '<div class="hol moved">'+dn+'<span class="nm"><s>'+esc(raw[k])+'</s><br><span class="hint">Jatuh '+C.dayName(k).toLowerCase()+' – tidak dikira PH, dianjak ke '+C.fmtDate(H.moved[k])+' ('+C.dayName(H.moved[k]).slice(0,3)+')</span></span><button class="iconbtn" data-h="'+k+'" aria-label="Buang">✕</button></div>';
     return '<div class="hol">'+dn+'<span class="nm">'+esc(raw[k])+'</span>'+(/^Cuti ganti/i.test(raw[k])?'':'<button class="linkbtn" data-g="'+k+'" title="Tambah cuti ganti pada hari bekerja berikutnya">Ganti →</button>')+'<button class="iconbtn" data-h="'+k+'" aria-label="Buang">✕</button></div>';
@@ -644,8 +646,8 @@ function renderHolidays(){
   hl.innerHTML = Object.keys(years).sort().map(function(y){
     var ks=years[y], ph=ks.filter(function(k){ return H.map[k]; }).length;
     var open = (y in openYrs) ? openYrs[y] : (y===yr);
-    return '<details class="hyr" data-y="'+y+'"'+(open?' open':'')+'><summary><span>'+y+' <span class="hint" style="font-weight:600">· '+ph+' hari dikira PH</span></span></summary>'+
-      (ks.length ? ks.map(row).join('') : '<div class="hint" style="padding:6px 0">Tiada cuti umum untuk '+y+'. Tambah di atas.</div>')+'</details>';
+    return '<details class="hyr" data-y="'+y+'"'+(open?' open':'')+'><summary><span>'+y+' <span class="hint hol-cnt">· '+ph+' hari dikira PH</span></span></summary>'+
+      (ks.length ? ks.map(row).join('') : '<div class="hint hol-empty">Tiada cuti umum untuk '+y+'. Tambah di atas.</div>')+'</details>';
   }).join('');
 }
 function nextWorkday(iso){ var d=C.addDays(iso,1); while(C.isWeekend(d)||hol()[d]) d=C.addDays(d,1); return d; }
