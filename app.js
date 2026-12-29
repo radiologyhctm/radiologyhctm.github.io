@@ -57,7 +57,7 @@ function ketAll(layout){
 }
 function ketLines(){ var t=(S.main.ket!=null)?String(S.main.ket):DEFAULT_KET.join('\n'); return t.replace(/\r/g,'').split('\n').map(function(l){ return l.trim().toUpperCase(); }).slice(0,30); }
 function ketRows(){ return [''].concat(ketLines()); } // row 1 empty, text from row 2
-var HK_OPTS = ["0800-1700","OFF DAY","PH"];
+var HK_OPTS = ["0800-1400","1400-2100","2100-0800","0800-1700","OFF DAY","PH","CUTI",""];
 
 /* ---------- state ---------- */
 function defaultMain(){ return { profile:{nama:"",tel:"",pekerja:"",alamat:"",jabatan:"RADIOLOGI"}, holidays:JSON.parse(JSON.stringify(DEFAULT_HOL)), segs:JSON.parse(JSON.stringify(DEFAULT_SEGS)), wk:JSON.parse(JSON.stringify(DEFAULT_WK)), wkv:2, segv:2, hkOpts:[], updatedAt:0 }; }
@@ -246,17 +246,18 @@ function normTimeInput(el){ var v=el.value.trim(); if(!v){ el.classList.remove('
   if(m==null){ el.classList.add('bad'); return null; } el.classList.remove('bad'); el.value=C.fmtTime(m); return el.value; }
 
 /* hakiki selector widget */
-function hkOptions(){ return HK_OPTS.slice(); }
+function hkOptions(){ var o=HK_OPTS.slice(); (S.main.hkOpts||[]).forEach(function(x){ if(o.indexOf(x)<0) o.splice(o.length-1,0,x); }); return o; }
 function buildHk(container, value, onChange){
-  var opts=hkOptions(); if(value && opts.indexOf(value)<0) opts.push(value);
-  container.innerHTML='<select>'+opts.map(function(o){ return '<option value="'+esc(o)+'">'+esc(o)+'</option>'; }).join('')+'</select>';
-  var sel=container.querySelector('select');
-  sel.value=value&&opts.indexOf(value)>=0?value:'0800-1700';
-  sel.onchange=function(){ onChange&&onChange(); };
-  container.getValue=function(){ return sel.value; };
-  container.setValue=function(v){ sel.value=opts.indexOf(v)>=0?v:'0800-1700'; };
+  var opts=hkOptions(); if(value && opts.indexOf(value)<0) opts.splice(opts.length-1,0,value);
+  container.innerHTML='<select>'+opts.map(function(o){ return '<option value="'+esc(o)+'">'+(o===''?'(kosong)':esc(o))+'</option>'; }).join('')+'<option value="__c">Lain…</option></select><input type="text" placeholder="cth. 0700-1500">';
+  var sel=container.querySelector('select'), inp=container.querySelector('input');
+  sel.value=value==null?'0800-1400':value;
+  sel.onchange=function(){ if(sel.value==='__c'){ container.classList.add('custom'); inp.focus(); } else { container.classList.remove('custom'); onChange&&onChange(); } };
+  inp.oninput=function(){ onChange&&onChange(); };
+  container.getValue=function(){ if(sel.value==='__c') return inp.value.trim().toUpperCase(); return sel.value; };
+  container.setValue=function(v){ if(opts.indexOf(v)<0 && v){ sel.value='__c'; container.classList.add('custom'); inp.value=v; } else { sel.value=v; container.classList.remove('custom'); } };
 }
-function rememberHk(){}
+function rememberHk(v){ v=clipStr(v,30).trim().toUpperCase(); if(v && HK_OPTS.indexOf(v)<0 && (S.main.hkOpts||[]).indexOf(v)<0){ S.main.hkOpts=(S.main.hkOpts||[]).concat(v).slice(-8); schedule('main'); } }
 
 /* ---------- weekend shifts ---------- */
 var WK_NAME={"6":"Sabtu","0":"Ahad","ph":"PH"};
@@ -428,7 +429,7 @@ $('ocCal').addEventListener('click',function(ev){
   var b=ev.target.closest('[data-d]'); if(!b) return;
   $('ocDate').value=b.dataset.d; $('ocDate').onchange();
 });
-$('ocDate').onchange=function(){ var d=$('ocDate').value; if(d) calYm=ymOf(d); renderOcCal(); resetOcWk(); renderOcWk(); if(d){ $('ocHk0').setValue(autoHk(d,'0800-1700')); $('ocHk1').setValue(autoHk(C.addDays(d,1),'0800-1700')); } updateOcPreview(); };
+$('ocDate').onchange=function(){ var d=$('ocDate').value; if(d) calYm=ymOf(d); renderOcCal(); resetOcWk(); renderOcWk(); if(d){ $('ocHk0').setValue(autoHk(d,'0800-1400')); $('ocHk1').setValue(autoHk(C.addDays(d,1),'1400-2100')); } updateOcPreview(); };
 $('oneDate').onchange=function(){ var d=$('oneDate').value; if(d && (hol()[d]||C.isWeekend(d))) $('oneHk').setValue(autoHk(d,'OFF DAY'));
   if(d && !$('oneS').value && !$('oneE').value){ var w=wkShift(d); if(w){ $('oneS').value=w.s; $('oneE').value=w.e; } } updateOnePreview(); };
 ['oneS','oneE'].forEach(function(id){ $(id).addEventListener('change',updateOnePreview); $(id).addEventListener('input',function(){ if($(id).value.replace(/\D/g,'').length>=4) updateOnePreview(); }); });
@@ -857,6 +858,9 @@ function applyMain(m){
   if((m.segv||1)<2){ S.main.segs = S.main.segs.filter(function(g){ return !(+g.off===1 && g.s==='1400' && g.e==='2100'); }); if(!S.main.segs.length) S.main.segs = DEFAULT_SEGS.slice(); }
   S.main.segv = 2; S.main.wkv = 2;
   S.main.wk = JSON.parse(JSON.stringify(DEFAULT_WK));
+  if(Array.isArray(m.hkOpts)){
+    S.main.hkOpts = m.hkOpts.slice(0, 8).map(function(x){ return clipStr(x, 30).trim().toUpperCase(); }).filter(Boolean);
+  }
   if(typeof m.updatedAt==='number') S.main.updatedAt = m.updatedAt;
 }
 function resetAppMemory(){
@@ -875,7 +879,7 @@ function resetAppMemory(){
 function bootUi(){
   S.ym = S.ym || ymOf(todayIso());
   ocSegs = JSON.parse(JSON.stringify(DEFAULT_SEGS));
-  buildHk($('ocHk0'),'0800-1700',updateOcPreview); buildHk($('ocHk1'),'0800-1700',updateOcPreview); buildHk($('oneHk'),'0800-1700',updateOnePreview);
+  buildHk($('ocHk0'),'0800-1400',updateOcPreview); buildHk($('ocHk1'),'1400-2100',updateOcPreview); buildHk($('oneHk'),'0800-1400',updateOnePreview);
   if($('gajiLbl')) $('gajiLbl').addEventListener('click', function(ev){ ev.stopPropagation(); });
   $('ocDate').value=todayIso(); $('oneDate').value=todayIso(); $('genDate').value=todayIso();
   $('ocDate').onchange(); renderSegs(); renderProfile(); renderHolidays(); renderShift(); renderWkSettings(); renderQuick(); renderKet(); renderLmJenis();
